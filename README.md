@@ -69,6 +69,10 @@ L'aperçu reste rouvrable à la main par le menu *Affichage*.
   resélectionner. Les marqueurs imbriqués sont distingués — appliquer
   l'italique sur du gras donne `***texte***`, et non `*texte*`.
 - **Coloration syntaxique** dans la zone d'édition.
+- **Retour à la ligne automatique** dans la zone d'édition : une ligne plus
+  longue que la fenêtre revient à la ligne au lieu d'en sortir. Il se coupe
+  au menu *Affichage*, pour un tableau Markdown ou un CSV, et le choix est
+  mémorisé.
 - **Zoom** — `Ctrl` + molette, `Ctrl` `+` et `Ctrl` `-`, `Ctrl` `0` pour revenir
   à 100 %, et pincement à deux doigts sur écran tactile ; les trois entrées
   correspondantes sont au menu *Affichage*. L'édition et l'aperçu grossissent
@@ -88,6 +92,9 @@ L'aperçu reste rouvrable à la main par le menu *Affichage*.
   copie automatique, apparence, niveau de zoom.
 - **Compteur** mots / caractères / lignes en barre d'état.
 - **Export PDF** du rendu.
+- **Impression** (`Ctrl+P`, menu *Fichier*) : la boîte d'impression du système,
+  puis le même rendu que l'export PDF. Sur le bureau seulement ; sous Android,
+  l'export PDF en tient lieu.
 - **Avertissement de sauvegarde** à la fermeture si des modifications sont en
   cours. Aucune sauvegarde automatique.
 - Glisser-déposer d'un fichier sur la fenêtre, et ouverture par argument
@@ -246,7 +253,8 @@ QT_QPA_PLATFORM=offscreen ctest --test-dir _build --output-on-failure  # fumée
 
 Le test de fumée (`mmdedit --smoke`) exerce une vraie fenêtre sans écran :
 encadrement, bascules, annulation, recherche, remplacement, copie automatique
-et sa protection, les apparences, puis relit le PDF produit.
+et sa protection, les apparences, le retour à la ligne dans les deux sens,
+puis relit le PDF produit, par l'export comme par l'impression.
 `mmdedit --capture fichier.png` rend la fenêtre en image ; avec
 `MMDEDIT_AVIS_ESSAI=9.9.9`, le bandeau de nouvelle version y paraît sans rien
 demander à GitHub.

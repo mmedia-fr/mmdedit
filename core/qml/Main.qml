@@ -297,6 +297,7 @@ ApplicationWindow {
         property alias zoom: fenetre.zoom
         property alias memoireFenetre: actMemoireFenetre.checked
         property alias apercuMd: actApercuMd.checked
+        property alias retourLigne: actRetourLigne.checked
     }
 
     // Position et taille de la fenêtre. Valeurs propres, sans alias : rien ne
@@ -348,6 +349,19 @@ ApplicationWindow {
             dlgPdf.currentFile = doc.cheminExport(".pdf") !== ""
                     ? "file://" + doc.cheminExport(".pdf") : ""
             dlgPdf.open()
+        }
+    }
+    // Impression (demande du 09/12) : la boîte d'impression du système, puis le
+    // texte rendu comme dans l'aperçu et dans l'export PDF. Bureau seul :
+    // QtPrintSupport n'existe pas sous Android, où l'export PDF demeure.
+    Action {
+        id: actImprimer
+        enabled: !fenetre.genrePdf && pont.impressionDisponible
+        text: qsTr("&Imprimer…")
+        shortcut: StandardKey.Print
+        onTriggered: {
+            if (pont.imprimer(editeur.text, doc.estMarkdown(), doc.nom))
+                fenetre.flash(qsTr("Envoyé à l'imprimante."))
         }
     }
     Action {
@@ -457,6 +471,16 @@ ApplicationWindow {
         checkable: true
         checked: true
     }
+    // Retour à la ligne dans la saisie (demande du 09/12) : une ligne plus
+    // longue que le volet revient à la ligne au lieu de sortir de la fenêtre.
+    // Réglage durable, coché d'office ; décoché, chaque ligne garde sa longueur,
+    // ce qui sert à un tableau Markdown ou à un CSV.
+    Action {
+        id: actRetourLigne
+        text: qsTr("&Retour à la ligne automatique")
+        checkable: true
+        checked: true
+    }
     // Mémoire de la fenêtre : ce que le socle faisait toujours — position et
     // taille enregistrées à la fermeture, rétablies au démarrage — devient un
     // réglage (demande du 12/11).
@@ -519,6 +543,12 @@ ApplicationWindow {
             MenuItem { action: actEnregistrerSous }
             MenuSeparator {}
             MenuItem { action: actExportPdf }
+            MenuItem {
+                action: actImprimer
+                // Absente sous Android plutôt que grisée : elle n'y existe pas.
+                visible: pont.impressionDisponible
+                height: visible ? implicitHeight : 0
+            }
             MenuSeparator {}
             MenuItem { action: actQuitter }
         }
@@ -540,6 +570,7 @@ ApplicationWindow {
             MenuItem { action: actVoirEditeur }
             MenuItem { action: actVoirApercu }
             MenuItem { action: actApercuMd }
+            MenuItem { action: actRetourLigne }
             MenuSeparator {}
             MenuItem { action: actZoomPlus }
             MenuItem { action: actZoomMoins }
@@ -824,7 +855,18 @@ ApplicationWindow {
             TextArea {
                 id: editeur
                 textFormat: TextEdit.PlainText
-                wrapMode: TextEdit.NoWrap
+                wrapMode: actRetourLigne.checked ? TextEdit.Wrap : TextEdit.NoWrap
+                // Le ScrollView ne recale la largeur de la saisie que lorsque le
+                // volet change de taille : sans ce rappel, une fois le retour à
+                // la ligne recoché, le texte reviendrait à la ligne à la largeur
+                // de la plus longue ligne, soit nulle part (Qt 6.4, essai du
+                // 09/12). Le défilement horizontal, devenu sans objet, repart du bord.
+                onWrapModeChanged: {
+                    if (wrapMode !== TextEdit.NoWrap) {
+                        width = volet_editeur.availableWidth
+                        volet_editeur.contentItem.contentX = 0
+                    }
+                }
                 selectByMouse: true
                 persistentSelection: true
                 // Fond de saisie explicite : dans un ScrollView, Fusion laisse le
@@ -1630,6 +1672,22 @@ ApplicationWindow {
     // en argument est bien arrivé jusqu'à lui.
     function texteCourant() {
         return editeur.text
+    }
+
+    // Contrôle du retour à la ligne, en deux temps pour laisser la mise en page
+    // se faire entre les deux : une ligne bien plus longue que le volet de
+    // saisie y est posée, le réglage coché ou non ; le test de fumée relève
+    // ensuite l'état mesuré.
+    function preparerRetourLigne(coche) {
+        chargementEnCours = true
+        actRetourLigne.checked = coche
+        editeur.text = "mot ".repeat(600)
+        chargementEnCours = false
+    }
+    function mesureRetourLigne() {
+        return "lignes=" + editeur.lineCount
+                + " largeur=" + Math.round(editeur.contentWidth)
+                + " volet=" + Math.round(volet_editeur.availableWidth)
     }
 
     // Contrôle du feuilleteur : le test de fumée l'appelle une fois le PDF

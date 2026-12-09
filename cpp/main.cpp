@@ -11,7 +11,11 @@
 #include <QtCore/QTimer>
 #include <QtCore/QUrl>
 #include <QtCore/QVariant>
+#include <QtCore/QRegularExpression>
 #include <QtGui/QGuiApplication>
+#ifdef MMDEDIT_IMPRESSION
+#  include <QtWidgets/QApplication>
+#endif
 #include <QtGui/QIcon>
 #if QT_CONFIG(sessionmanager)
 #  include <QtGui/QSessionManager>
@@ -183,7 +187,13 @@ static QString reglageMachine(const char* variable, const QString& cle)
 
 int main(int argc, char* argv[])
 {
+#ifdef MMDEDIT_IMPRESSION
+  // La boîte d'impression du système (QtPrintSupport) demande une QApplication ;
+  // sous Android, où elle n'existe pas, QGuiApplication suffit.
+  QApplication app(argc, argv);
+#else
   QGuiApplication app(argc, argv);
+#endif
   QCoreApplication::setApplicationName(QStringLiteral("MMdedit"));
   QCoreApplication::setOrganizationName(QStringLiteral("M-Media"));
   QCoreApplication::setOrganizationDomain(QStringLiteral("mmedia.fr"));
@@ -479,6 +489,60 @@ int main(int argc, char* argv[])
         QCoreApplication::exit(20);
         return;
       }
+
+      // Retour à la ligne de la saisie (demande du 09/12) : réglage décoché, une
+      // ligne de 2 400 caractères tient sur une seule ligne et dépasse le volet ;
+      // coché, elle revient à la ligne et tient dans sa largeur. Le second temps
+      // prouve aussi que la bascule prend effet sans rouvrir le document.
+      auto mesurer = [racine](bool coche, int& lignes, int& largeur, int& volet) {
+        QMetaObject::invokeMethod(racine, "preparerRetourLigne", Q_ARG(QVariant, coche));
+        for (int i = 0; i < 10; ++i) {
+          QThread::msleep(20);
+          QCoreApplication::processEvents();
+        }
+        QVariant mesure;
+        QMetaObject::invokeMethod(racine, "mesureRetourLigne", Q_RETURN_ARG(QVariant, mesure));
+        const auto m = QRegularExpression(QStringLiteral("lignes=(\\d+) largeur=(\\d+) volet=(\\d+)"))
+                         .match(mesure.toString());
+        lignes = m.hasMatch() ? m.captured(1).toInt() : -1;
+        largeur = m.hasMatch() ? m.captured(2).toInt() : -1;
+        volet = m.hasMatch() ? m.captured(3).toInt() : -1;
+        return mesure.toString();
+      };
+      int lignesSans = 0, largeurSans = 0, voletSans = 0;
+      int lignesAvec = 0, largeurAvec = 0, voletAvec = 0;
+      const QString sans = mesurer(false, lignesSans, largeurSans, voletSans);
+      const QString avec = mesurer(true, lignesAvec, largeurAvec, voletAvec);
+      std::printf("smoke: retour a la ligne decoche %s | coche %s\n", sans.toUtf8().constData(),
+                  avec.toUtf8().constData());
+      std::fflush(stdout);
+      if (lignesSans != 1 || largeurSans <= voletSans || lignesAvec < 2
+          || largeurAvec > voletAvec + 1) {
+        std::fprintf(stderr, "smoke: le retour a la ligne de la saisie ne se fait pas\n");
+        QCoreApplication::exit(21);
+        return;
+      }
+
+#ifdef MMDEDIT_IMPRESSION
+      // Impression : le chemin de imprimer(), sans la boîte, vers un PDF écrit
+      // par QPrinter — QtPrintSupport tel que le paquet l'embarque.
+      QTemporaryFile sortieImpression(QDir::tempPath() + QStringLiteral("/mmdedit-XXXXXX.pdf"));
+      sortieImpression.open();
+      const QString cheminImpression = sortieImpression.fileName();
+      sortieImpression.close();
+      const bool imprime = pont.imprimerVersFichier(
+        cheminImpression, QStringLiteral("# Titre\n\nUn paragraphe."), true);
+      QFile reluImpression(cheminImpression);
+      const bool enteteImpression = reluImpression.open(QIODevice::ReadOnly)
+                                    && reluImpression.read(4) == QByteArray("%PDF");
+      std::printf("smoke: impression ecrite=%d entete=%d taille=%lld\n", imprime, enteteImpression,
+                  static_cast<long long>(QFileInfo(cheminImpression).size()));
+      std::fflush(stdout);
+      if (!imprime || !enteteImpression) {
+        QCoreApplication::exit(22);
+        return;
+      }
+#endif
       QCoreApplication::exit(ecrit && entete ? 0 : 8);
     });
   }

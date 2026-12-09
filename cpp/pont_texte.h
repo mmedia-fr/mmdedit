@@ -2,7 +2,11 @@
 //
 // Ce que QML ne sait pas faire sur un TextArea, et qui exige le QTextDocument
 // qui se trouve derrière : annulation en un bloc, coloration syntaxique, export
-// PDF. Trois services, un seul objet, parce qu'ils partagent ce même accès.
+// PDF et impression. Un seul objet, parce que ces services partagent ce même
+// accès.
+//
+// MMDEDIT_IMPRESSION (posé par CMakeLists.txt hors Android) : QtPrintSupport,
+// qui demande une QApplication (cf. main.cpp), comme dans MMail.
 #pragma once
 
 #include <QtCore/QFileInfo>
@@ -16,13 +20,29 @@
 #include <QtGui/QTextDocument>
 #include <QtQuick/QQuickTextDocument>
 
+#ifdef MMDEDIT_IMPRESSION
+#  include <QtPrintSupport/QPrintDialog>
+#  include <QtPrintSupport/QPrinter>
+#endif
+
 #include "colorateur.h"
 
 class PontTexte : public QObject
 {
   Q_OBJECT
+  /// Vrai si l'impression existe ici (bureau) ; l'export PDF existe partout.
+  Q_PROPERTY(bool impressionDisponible READ impressionDisponible CONSTANT)
 public:
   using QObject::QObject;
+
+  bool impressionDisponible() const
+  {
+#ifdef MMDEDIT_IMPRESSION
+    return true;
+#else
+    return false;
+#endif
+  }
 
   /// Remplace [debut, fin) par `remplacement`, en une seule opération annulable.
   ///
@@ -81,10 +101,7 @@ public:
       return false;
 
     QTextDocument document;
-    if (markdown)
-      document.setMarkdown(texte);
-    else
-      document.setPlainText(texte);
+    composer(document, texte, markdown);
 
     QPdfWriter ecrivain(chemin);
     ecrivain.setPageSize(QPageSize(QPageSize::A4));
@@ -95,7 +112,57 @@ public:
     return QFileInfo(chemin).size() > 0;
   }
 
+  /// Ouvre la boîte d'impression du système, puis imprime le texte, rendu comme
+  /// dans l'aperçu et dans l'export PDF. Rend faux si la personne a renoncé, ou
+  /// si l'impression n'existe pas ici (Android).
+  Q_INVOKABLE bool imprimer(const QString& texte, bool markdown, const QString& titre) const
+  {
+#ifdef MMDEDIT_IMPRESSION
+    QPrinter imprimante(QPrinter::HighResolution);
+    imprimante.setDocName(titre);
+    QPrintDialog dialogue(&imprimante);
+    dialogue.setWindowTitle(tr("Imprimer « %1 »").arg(titre));
+    if (dialogue.exec() != QDialog::Accepted)
+      return false;
+    QTextDocument document;
+    composer(document, texte, markdown);
+    document.print(&imprimante);
+    return true;
+#else
+    Q_UNUSED(texte)
+    Q_UNUSED(markdown)
+    Q_UNUSED(titre)
+    return false;
+#endif
+  }
+
+#ifdef MMDEDIT_IMPRESSION
+  /// Contrôle de fabrication : l'impression de imprimer(), sans la boîte, vers
+  /// un PDF que QPrinter écrit lui-même. C'est QtPrintSupport, tel que le paquet
+  /// l'embarque, qui est éprouvé.
+  bool imprimerVersFichier(const QString& chemin, const QString& texte, bool markdown) const
+  {
+    QPrinter imprimante(QPrinter::HighResolution);
+    imprimante.setOutputFormat(QPrinter::PdfFormat);
+    imprimante.setOutputFileName(chemin);
+    QTextDocument document;
+    composer(document, texte, markdown);
+    document.print(&imprimante);
+    return QFileInfo(chemin).size() > 0;
+  }
+#endif
+
 private:
+  // Document de sortie (PDF, impression) : le Markdown rendu, ou le texte brut.
+  // Il est monté à part, celui de l'éditeur ne portant que du texte brut.
+  static void composer(QTextDocument& document, const QString& texte, bool markdown)
+  {
+    if (markdown)
+      document.setMarkdown(texte);
+    else
+      document.setPlainText(texte);
+  }
+
   // Détruit avec l'objet, ou remplacé par colorer().
   QPointer<QSyntaxHighlighter> m_colorateur;
 };
