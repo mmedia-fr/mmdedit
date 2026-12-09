@@ -370,6 +370,19 @@ jobs:
           "$aapt2" dump badging "$apk" | grep -E "^application(-icon-[0-9]+)?:" | tee badging.txt
           grep -q "icon='res/" badging.txt || { echo "l'APK n'a pas d'icône" >&2; exit 1; }
           grep -q "label='MMdedit'" badging.txt || { echo "l'APK ne s'affiche pas sous le nom MMdedit" >&2; exit 1; }
+      # Sans accès à /dev/kvm, l'action lance l'émulateur avec « -accel off ».
+      # L'émulateur 37.3 refuse cette émulation logicielle (« Software CPU
+      # emulation (-accel off) is not supported », trois échecs le 09/12) ; la
+      # règle udev ouvre /dev/kvm au runner, comme dans MMail.
+      - name: Accélération de l'émulateur
+        if: matrix.emulateur
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "pas de /dev/kvm : émulateur sans accélération"
       - name: Lancement sur émulateur
         if: matrix.emulateur
         uses: reactivecircus/android-emulator-runner@v2

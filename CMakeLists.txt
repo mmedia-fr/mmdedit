@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # MMdedit — noyau Rust (core/), interface Qt 6 / QML.
 cmake_minimum_required(VERSION 3.24)
-project(mmdedit VERSION 0.4.15 LANGUAGES CXX)
+project(mmdedit VERSION 0.4.16 LANGUAGES CXX)
 
 # Ni macOS ni iOS (décision du 2026-11-02, motif au README).
 if(APPLE)
@@ -95,6 +95,14 @@ target_link_libraries(mmdedit PRIVATE mmdedit_qml_module Qt::Quick Qt::QuickCont
                                       Qt::QuickDialogs2 Qt::LabsSettings)
 if(TARGET Qt::PdfQuick)
   target_link_libraries(mmdedit PRIVATE Qt::PdfQuick)
+endif()
+# Impression (cf. cpp/pont_texte.h) : la boîte d'impression du système, qui
+# demande QtWidgets, comme dans MMail. QtPrintSupport n'existe pas sous Android,
+# où l'export PDF reste la seule sortie.
+if(NOT ANDROID)
+  find_package(Qt6 REQUIRED COMPONENTS Widgets PrintSupport)
+  target_link_libraries(mmdedit PRIVATE Qt::Widgets Qt::PrintSupport)
+  target_compile_definitions(mmdedit PRIVATE MMDEDIT_IMPRESSION)
 endif()
 
 target_compile_definitions(mmdedit PRIVATE MMDEDIT_VERSION="${PROJECT_VERSION}")
